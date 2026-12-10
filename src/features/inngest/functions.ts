@@ -8,6 +8,7 @@ import {
   createState,
   createTool,
   gemini,
+  openai
 } from "@inngest/agent-kit";
 import { PROMPT, SUMMARY_PROMPT } from "@/lib/prompt";
 import { z } from "zod";
@@ -25,6 +26,7 @@ import {
 // Override with GEMINI_MODEL in .env (e.g. gemini-2.5-flash) — free-tier quotas
 // are counted per model, so switching models gives a separate daily bucket.
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || "deepseek-flash"
 
 export const codeAgentFunction = inngest.createFunction(
   {
@@ -92,31 +94,52 @@ export const codeAgentFunction = inngest.createFunction(
       { messages: previousMessages },
     );
 
-    const codeAgentModel = gemini({
-      model: GEMINI_MODEL,
-      step,
-      apiKey: process.env.GEMINI_API_KEY!,
+    const codeAgentModel = openai({
+      model: DEEPSEEK_MODEL,
+      apiKey: process.env.DEEPSEEK_API_KEY!,
+      baseUrl: "https://api.deepseek.com/beta",
       defaultParameters: {
-        generationConfig: {
-          temperature: 0.6,
-          maxOutputTokens: 65536,
-          thinkingConfig: { thinkingBudget: -1 },
-        },
+        temperature: 0.6,
+        max_tokens: 32768,
+        thinking: { type: "disabled" },
       },
-    } as Parameters<typeof gemini>[0]);
+    } as Parameters<typeof openai>[0]);
+    // const codeAgentModel = gemini({
+    //   model: GEMINI_MODEL,
+    //   step,
+    //   apiKey: process.env.GEMINI_API_KEY!,
+    //   defaultParameters: {
+    //     generationConfig: {
+    //       temperature: 0.6,
+    //       maxOutputTokens: 65536,
+    //       thinkingConfig: { thinkingBudget: -1 },
+    //     },
+    //   },
+    // } as Parameters<typeof gemini>[0]);
 
-    const utilityModel = gemini({
-      model: GEMINI_MODEL,
-      step,
-      apiKey: process.env.GEMINI_API_KEY!,
+    const utilityModel = openai({
+      model: DEEPSEEK_MODEL,
+      apiKey: process.env.DEEPSEEK_API_KEY!,
+      baseUrl: "https://api.deepseek.com/beta",
       defaultParameters: {
-        generationConfig: {
-          temperature: 0,
-          maxOutputTokens: 8192,
-          thinkingConfig: { thinkingBudget: 0 },
-        },
+        temperature: 0,
+        max_tokens: 8192,
+        thinking: { type: "disabled" },
       },
-    } as Parameters<typeof gemini>[0]);
+    } as Parameters<typeof openai>[0]);
+
+    // const utilityModel = gemini({
+    //   model: GEMINI_MODEL,
+    //   step,
+    //   apiKey: process.env.GEMINI_API_KEY!,
+    //   defaultParameters: {
+    //     generationConfig: {
+    //       temperature: 0,
+    //       maxOutputTokens: 8192,
+    //       thinkingConfig: { thinkingBudget: 0 },
+    //     },
+    //   },
+    // } as Parameters<typeof gemini>[0]);
 
     const codeAgent = createAgent({
       name: "code-agent",

@@ -8,6 +8,11 @@
 //    "Requests ending with a model turn are not supported"). agent-kit can
 //    produce exactly that when the model answers with text and the agent
 //    loop runs again. Append a short user turn in that case.
+// 3. OpenAI-compatible providers (like DeepSeek) reject consecutive
+//    `assistant` messages. When a model returns both text and tool_calls in one
+//    turn, agent-kit's responseParser splits them into a text message followed
+//    by a tool_call message, producing two back-to-back assistant turns in
+//    requestParser2. Merge consecutive assistant turns back into one.
 const fs = require("fs");
 const path = require("path");
 
@@ -39,6 +44,26 @@ const contentsPatched = `${contentsLine}
     });
   }`;
 
+const OPENAI_MERGE_MARKER = "monolith-openai-merge-assistant";
+const openaiToolsAnchor = /(\r?\n  if \(tools == null \? void 0 : tools\.length\) \{\r?\n    request\.tool_choice = toolChoice2\(tool_choice\);)/;
+const openaiMergeBlock = `
+  /* ${OPENAI_MERGE_MARKER} */
+  const merged = [];
+  for (const msg of request.messages) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === "assistant" && msg.role === "assistant" && !prev.tool_calls) {
+      if (typeof msg.content === "string" && msg.content) {
+        prev.content = prev.content ? \`\${prev.content}\\n\${msg.content}\` : msg.content;
+      }
+      if (msg.tool_calls) {
+        prev.tool_calls = msg.tool_calls;
+      }
+    } else {
+      merged.push(msg);
+    }
+  }
+  request.messages = merged;`;
+
 if (!fs.existsSync(dist)) process.exit(0);
 
 for (const file of fs.readdirSync(dist)) {
@@ -58,6 +83,11 @@ for (const file of fs.readdirSync(dist)) {
 
   if (!src.includes(CONTINUE_MARKER) && src.includes(contentsLine)) {
     src = src.replace(contentsLine, contentsPatched);
+    changed = true;
+  }
+
+  if (!src.includes(OPENAI_MERGE_MARKER) && openaiToolsAnchor.test(src)) {
+    src = src.replace(openaiToolsAnchor, `${openaiMergeBlock}$1`);
     changed = true;
   }
 
